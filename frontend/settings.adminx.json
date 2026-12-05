@@ -114,6 +114,25 @@
               "desc": "按选择顺序在该分区内展示。"
             },
             {
+              "id": "power",
+              "type": "select",
+              "title": "可见权限",
+              "options_from": "visibility",
+              "options": {},
+              "default": "all",
+              "desc": "控制该分区对哪些用户可见；无权限查看的分区及其内论坛不会在大厅展示与统计。"
+            },
+            {
+              "id": "verify_types",
+              "type": "checkbox",
+              "title": "指定认证类型",
+              "options_from": "verify_types",
+              "options": {},
+              "inline": true,
+              "dependency": ["power", "==", "verify"],
+              "desc": "留空表示所有已认证用户均可见；勾选后仅持有指定认证类型的用户可见。"
+            },
+            {
               "id": "default_fold",
               "type": "switcher",
               "title": "PC 端默认折叠",

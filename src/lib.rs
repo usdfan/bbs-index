@@ -284,10 +284,54 @@ pub struct ZoneSpec {
     pub board_ids: Vec<u64>,
 }
 
+/// Builds one `#visibility-rule` object from a custom zone row (`power` + `verify_types`).
+pub fn extract_visibility_rule(row: &Value) -> Value {
+    let power = text_of(&row["power"], "all");
+    let verify_types = id_list_of(&row["verify_types"]);
+    if verify_types.is_empty() {
+        json!({ "power": power })
+    } else {
+        json!({ "power": power, "verify_types": verify_types })
+    }
+}
+
+/// Evaluates visibility for each custom zone via host `auth.visible` in a single batch call.
+/// Falls back to fail-closed (only `"all"` / empty allowed) if `auth.visible` errors.
+fn evaluate_zone_visibility(user_id: u64, raw_zones: &[Value]) -> Vec<bool> {
+    if raw_zones.is_empty() {
+        return Vec::new();
+    }
+    let rules: Vec<Value> = raw_zones.iter().map(extract_visibility_rule).collect();
+    let needs_check = rules.iter().any(|r| {
+        let p = r["power"].as_str().unwrap_or("all").trim();
+        !p.is_empty() && p != "all"
+    });
+    if !needs_check {
+        return vec![true; raw_zones.len()];
+    }
+
+    match host_call(
+        "auth.visible",
+        &json!({ "user_id": user_id, "rules": rules }),
+    ) {
+        Ok(Value::Array(flags)) => (0..raw_zones.len())
+            .map(|i| flags.get(i).and_then(Value::as_bool).unwrap_or(false))
+            .collect(),
+        _ => rules
+            .iter()
+            .map(|r| {
+                let p = r["power"].as_str().unwrap_or("all").trim();
+                p.is_empty() || p == "all"
+            })
+            .collect(),
+    }
+}
+
 pub fn build_zones(
     all_board_ids: &[u64],
     exclude_ids: &HashSet<u64>,
     raw_zones: &[Value],
+    zone_visible: &[bool],
     show_ungrouped: bool,
     ungrouped_name: &str,
     ungrouped_desc: &str,
@@ -302,26 +346,43 @@ pub fn build_zones(
     let available_set: HashSet<u64> = available.iter().copied().collect();
 
     let mut zones: Vec<ZoneSpec> = Vec::new();
-    let mut assigned: HashSet<u64> = HashSet::new();
+    // All boards explicitly placed into ANY configured custom zone (visible or hidden),
+    // so boards in a restricted/hidden zone NEVER leak into the ungrouped fallback zone.
+    let mut claimed_any: HashSet<u64> = HashSet::new();
+    let mut visible_seen: HashSet<u64> = HashSet::new();
     let mut order: Vec<u64> = Vec::new();
+    let mut has_configured_zones = false;
 
     for (idx, row) in raw_zones.iter().enumerate() {
-        let name = text_of(&row["name"], "");
-        let desc = row["desc"].as_str().unwrap_or("").trim().to_string();
-        let icon = text_of(&row["icon"], "ri-layout-grid-line");
-        let default_fold = flag_of(&row["default_fold"], false);
         let mut board_ids = Vec::new();
         for bid in id_list_of(&row["boards"]) {
             if available_set.contains(&bid) && !board_ids.contains(&bid) {
                 board_ids.push(bid);
-                if assigned.insert(bid) {
-                    order.push(bid);
-                }
             }
         }
         if board_ids.is_empty() {
             continue;
         }
+        has_configured_zones = true;
+        for bid in &board_ids {
+            claimed_any.insert(*bid);
+        }
+
+        let is_visible = zone_visible.get(idx).copied().unwrap_or(true);
+        if !is_visible {
+            continue;
+        }
+
+        for bid in &board_ids {
+            if visible_seen.insert(*bid) {
+                order.push(*bid);
+            }
+        }
+
+        let name = text_of(&row["name"], "");
+        let desc = row["desc"].as_str().unwrap_or("").trim().to_string();
+        let icon = text_of(&row["icon"], "ri-layout-grid-line");
+        let default_fold = flag_of(&row["default_fold"], false);
         let zone_name = if name.is_empty() {
             format!("分区 {}", idx + 1)
         } else {
@@ -340,10 +401,10 @@ pub fn build_zones(
     let remaining: Vec<u64> = available
         .iter()
         .copied()
-        .filter(|id| !assigned.contains(id))
+        .filter(|id| !claimed_any.contains(id))
         .collect();
 
-    if zones.is_empty() {
+    if !has_configured_zones {
         // Zero-config out-of-the-box mode: show all forums in a clean default zone.
         if !available.is_empty() {
             order = available.clone();
@@ -358,7 +419,9 @@ pub fn build_zones(
         }
     } else if show_ungrouped && !remaining.is_empty() {
         for bid in &remaining {
-            order.push(*bid);
+            if visible_seen.insert(*bid) {
+                order.push(*bid);
+            }
         }
         zones.push(ZoneSpec {
             id: "z-other".to_string(),
@@ -557,10 +620,12 @@ fn action_hall(input: &Value) -> Result<Value, String> {
         }
     }
 
+    let zone_visible = evaluate_zone_visibility(user_id, &raw_zones);
     let (zones, visible_order) = build_zones(
         &all_board_ids,
         &exclude_ids,
         &raw_zones,
+        &zone_visible,
         show_ungrouped,
         &ungrouped_name,
         &ungrouped_desc,
@@ -1000,7 +1065,7 @@ mod tests {
         let exclude = HashSet::from([19]);
 
         // No custom zones -> single default zone with all non-excluded boards
-        let (zones, order) = build_zones(&all, &exclude, &[], true, "更多论坛", "", "", "论坛");
+        let (zones, order) = build_zones(&all, &exclude, &[], &[], true, "更多论坛", "", "", "论坛");
         assert_eq!(zones.len(), 1);
         assert_eq!(zones[0].name, "全部论坛");
         assert_eq!(zones[0].board_ids, vec![1, 3, 5, 13]);
@@ -1010,12 +1075,97 @@ mod tests {
         let custom = vec![
             json!({ "name": "站务", "desc": "公告", "icon": "ri-government-line", "boards": "1, 19, 3", "default_fold": false }),
         ];
-        let (zones2, order2) = build_zones(&all, &exclude, &custom, true, "更多论坛", "其他", "ri-apps-2-line", "论坛");
+        let (zones2, order2) = build_zones(&all, &exclude, &custom, &[true], true, "更多论坛", "其他", "ri-apps-2-line", "论坛");
         assert_eq!(zones2.len(), 2);
         assert_eq!(zones2[0].board_ids, vec![1, 3]);
         assert_eq!(zones2[1].name, "更多论坛");
         assert_eq!(zones2[1].board_ids, vec![5, 13]);
         assert_eq!(order2, vec![1, 3, 5, 13]);
+    }
+
+    #[test]
+    fn test_build_zones_visibility_does_not_leak_to_ungrouped() {
+        let all = vec![1, 3, 5, 13, 102];
+        let exclude = HashSet::new();
+        let custom = vec![
+            json!({ "name": "公开区", "boards": "1, 3", "power": "all" }),
+            json!({ "name": "VIP 专区", "boards": "102, 5", "power": "vip" }),
+        ];
+        // Non-VIP user: zone 0 visible, zone 1 hidden. Board 13 is truly ungrouped.
+        let (zones, order) = build_zones(
+            &all,
+            &exclude,
+            &custom,
+            &[true, false],
+            true,
+            "更多论坛",
+            "",
+            "",
+            "论坛",
+        );
+        assert_eq!(zones.len(), 2);
+        assert_eq!(zones[0].name, "公开区");
+        assert_eq!(zones[0].board_ids, vec![1, 3]);
+        assert_eq!(zones[1].name, "更多论坛");
+        // Hidden VIP boards (102, 5) MUST NOT leak into ungrouped!
+        assert_eq!(zones[1].board_ids, vec![13]);
+        assert_eq!(order, vec![1, 3, 13]);
+
+        // When ALL configured zones are hidden from viewer and show_ungrouped=false,
+        // MUST NOT fall back to "全部论坛".
+        let (zones_none, order_none) = build_zones(
+            &all,
+            &exclude,
+            &custom,
+            &[false, false],
+            false,
+            "更多论坛",
+            "",
+            "",
+            "论坛",
+        );
+        assert!(zones_none.is_empty());
+        assert!(order_none.is_empty());
+
+        // Board placed in both a hidden zone and a visible zone stays visible in the visible zone.
+        let overlap = vec![
+            json!({ "name": "隐藏区", "boards": "1, 102", "power": "vip" }),
+            json!({ "name": "公开区", "boards": "1, 3", "power": "all" }),
+        ];
+        let (zones_ov, order_ov) = build_zones(
+            &all,
+            &exclude,
+            &overlap,
+            &[false, true],
+            false,
+            "更多论坛",
+            "",
+            "",
+            "论坛",
+        );
+        assert_eq!(zones_ov.len(), 1);
+        assert_eq!(zones_ov[0].board_ids, vec![1, 3]);
+        assert_eq!(order_ov, vec![1, 3]);
+    }
+
+    #[test]
+    fn test_extract_visibility_rule() {
+        assert_eq!(
+            extract_visibility_rule(&json!({})),
+            json!({ "power": "all" })
+        );
+        assert_eq!(
+            extract_visibility_rule(&json!({ "power": "vip" })),
+            json!({ "power": "vip" })
+        );
+        assert_eq!(
+            extract_visibility_rule(&json!({ "power": "verify", "verify_types": ["2", "5"] })),
+            json!({ "power": "verify", "verify_types": [2, 5] })
+        );
+        assert_eq!(
+            extract_visibility_rule(&json!({ "power": "verify", "verify_types": "3, 7" })),
+            json!({ "power": "verify", "verify_types": [3, 7] })
+        );
     }
 
     #[test]

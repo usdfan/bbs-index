@@ -1,7 +1,7 @@
 {
   "module": {
     "id": "usdfan-pc-page-bbs-index",
-    "version": "1.0.0",
+    "version": "1.0.1",
     "display-name": "论坛大厅",
     "summary": "LightSNS PC 与移动端双端论坛大厅页面：支持自定义分区与折叠、关键词搜索高亮、我关注的与最近访问、今日新增统计、版主与最新主题展示、关注互动及访问权限弹窗。"
   },
