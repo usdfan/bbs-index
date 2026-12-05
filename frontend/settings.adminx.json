@@ -1,0 +1,155 @@
+{
+  "name": "论坛大厅",
+  "title": "论坛大厅设置",
+  "icon": "remix-icon ri-discuss-line",
+  "description": "PC 与移动端双端共用以下路由、分区与展示配置。",
+  "tabs": [
+    {
+      "title": "基础设置",
+      "icon": "remix-icon ri-settings-3-line",
+      "fields": [
+        {
+          "id": "usdfan_bbs_index_route",
+          "type": "text",
+          "title": "页面路由",
+          "default": "/bbs",
+          "placeholder": "/bbs",
+          "desc": "论坛大厅访问地址，PC 与移动端共用同一路由（默认 /bbs）。"
+        },
+        {
+          "id": "usdfan_bbs_index_platform",
+          "type": "select",
+          "title": "启用平台",
+          "default": "any",
+          "options": {
+            "any": "双端通用（PC + 移动端）",
+            "pc": "仅电脑端",
+            "mobile": "仅移动端"
+          },
+          "desc": "控制该路由对哪些端生效；移动端另可在底部 Tab 设置中选择「论坛大厅」。"
+        },
+        {
+          "id": "usdfan_bbs_index_show_search",
+          "type": "switcher",
+          "title": "显示搜索框",
+          "default": true,
+          "desc": "开启后在页面顶部提供论坛名称与简介实时搜索及关键词高亮。"
+        },
+        {
+          "id": "usdfan_bbs_index_show_stats",
+          "type": "switcher",
+          "title": "显示顶部数据概况",
+          "default": true,
+          "desc": "显示今日新增主题数、总主题数与论坛总数。"
+        },
+        {
+          "id": "usdfan_bbs_index_show_mine",
+          "type": "switcher",
+          "title": "显示「我关注的 / 最近访问」",
+          "default": true,
+          "desc": "展示用户关注的论坛与本机最近访问的论坛快捷入口。"
+        },
+        {
+          "id": "usdfan_bbs_index_show_latest",
+          "type": "switcher",
+          "title": "PC 端显示最新主题列",
+          "default": true,
+          "desc": "在 PC 端分区列表中展示各论坛最新发布的主题、作者头像及发布时间。"
+        },
+        {
+          "id": "usdfan_bbs_index_show_mods",
+          "type": "switcher",
+          "title": "PC 端显示版主名单",
+          "default": true,
+          "desc": "在 PC 端论坛简介下方显示该论坛的版主昵称（无版主时自动隐藏）。"
+        },
+        {
+          "id": "usdfan_bbs_index_exclude_bbs",
+          "type": "bbs_list",
+          "title": "隐藏的论坛",
+          "default": "",
+          "desc": "选中的论坛不会在论坛大厅中显示，也不会计入顶部统计。"
+        }
+      ]
+    },
+    {
+      "title": "分区配置",
+      "icon": "remix-icon ri-layout-grid-line",
+      "fields": [
+        {
+          "type": "notice",
+          "style": "info",
+          "content": "留空时自动将全部公开论坛归入一个默认分区展示；配置自定义分区后，PC 与移动端将按此处顺序分组展示。"
+        },
+        {
+          "id": "usdfan_bbs_index_zones",
+          "type": "group",
+          "title": "自定义分区",
+          "button_title": "添加分区",
+          "title_field": "name",
+          "fields": [
+            {
+              "id": "name",
+              "type": "text",
+              "title": "分区名称",
+              "placeholder": "例如：站务中心"
+            },
+            {
+              "id": "desc",
+              "type": "text",
+              "title": "分区简介",
+              "placeholder": "例如：站点公告、规则说明与意见反馈"
+            },
+            {
+              "id": "icon",
+              "type": "icon",
+              "title": "分区图标",
+              "default": "ri-layout-grid-line",
+              "desc": "PC 端分区标题左侧图标（支持 RemixIcon 类名或图片地址）。"
+            },
+            {
+              "id": "boards",
+              "type": "bbs_list",
+              "title": "包含的论坛",
+              "desc": "按选择顺序在该分区内展示。"
+            },
+            {
+              "id": "default_fold",
+              "type": "switcher",
+              "title": "PC 端默认折叠",
+              "default": false
+            }
+          ]
+        },
+        {
+          "id": "usdfan_bbs_index_show_ungrouped",
+          "type": "switcher",
+          "title": "展示未归类论坛",
+          "default": true,
+          "desc": "当配置了自定义分区时，是否将尚未分入任何分区的其余论坛汇总到一个兜底分区。"
+        },
+        {
+          "id": "usdfan_bbs_index_ungrouped_name",
+          "type": "text",
+          "title": "未归类分区名称",
+          "default": "更多论坛",
+          "dependency": ["usdfan_bbs_index_show_ungrouped", "==", "true"]
+        },
+        {
+          "id": "usdfan_bbs_index_ungrouped_desc",
+          "type": "text",
+          "title": "未归类分区简介",
+          "default": "未单独归类到自定义分区的其余论坛",
+          "dependency": ["usdfan_bbs_index_show_ungrouped", "==", "true"]
+        },
+        {
+          "id": "usdfan_bbs_index_ungrouped_icon",
+          "type": "icon",
+          "title": "未归类分区图标",
+          "default": "ri-apps-2-line",
+          "dependency": ["usdfan_bbs_index_show_ungrouped", "==", "true"]
+        }
+      ]
+    }
+  ]
+}

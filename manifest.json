@@ -1,0 +1,38 @@
+{
+  "module": {
+    "id": "usdfan-pc-page-bbs-index",
+    "version": "1.0.0",
+    "display-name": "论坛大厅",
+    "summary": "LightSNS PC 与移动端双端论坛大厅页面：支持自定义分区与折叠、关键词搜索高亮、我关注的与最近访问、今日新增统计、版主与最新主题展示、关注互动及访问权限弹窗。"
+  },
+  "catalog": {
+    "module-type": "page",
+    "platform": "pc",
+    "author": "usd.fan",
+    "author-uri": "https://github.com/usdfan/bbs-index",
+    "price": {
+      "amount": "0",
+      "price-type": "cny"
+    },
+    "private": false,
+    "lightsns-version": "01763",
+    "logo": "catalog/logo.svg",
+    "cover": "catalog/cover.svg",
+    "page-route": {
+      "path": "/bbs",
+      "title": "论坛大厅",
+      "option-key": "usdfan_bbs_index_route",
+      "platform": "any",
+      "platform-option-key": "usdfan_bbs_index_platform"
+    },
+    "mount-points": [
+      {
+        "source": "page.mobile",
+        "own-navbar": true
+      }
+    ]
+  },
+  "runtime": {
+    "component": "backend/module.wasm"
+  }
+}
